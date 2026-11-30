@@ -30,15 +30,18 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
             { 92, "Plugin Step" }, { 380, "Environment Variable Definition" }, { 381, "Environment Variable Value" }
         };
 
+        public static string GetTypeName(int type, OptionMetadataCollection types = null)
+        {
+            if (EnglishTypes.TryGetValue(type, out var name)) return name;
+            return types?.FirstOrDefault(option => option.Value == type)?.Label?.LocalizedLabels
+                .FirstOrDefault(label => label.LanguageCode == 1033)?.Label ?? "Component type " + type;
+        }
+
         public static void Populate(BatchPlan plan, IOrganizationService service, OptionMetadataCollection types)
         {
             foreach (var group in plan.Components.GroupBy(c => c.Type))
             {
-                string englishType;
-                if (!EnglishTypes.TryGetValue(group.Key, out englishType))
-                    englishType = types?.FirstOrDefault(o => o.Value == group.Key)?.Label?.LocalizedLabels
-                        .FirstOrDefault(label => label.LanguageCode == 1033)?.Label ?? "Component type " + group.Key;
-                foreach (var component in group) component.TypeName = englishType;
+                foreach (var component in group) component.TypeName = GetTypeName(group.Key, types);
                 string[] table;
                 if (!Tables.TryGetValue(group.Key, out table)) continue;
                 var components = group.ToList();

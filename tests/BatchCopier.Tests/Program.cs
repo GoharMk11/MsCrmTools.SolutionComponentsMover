@@ -16,6 +16,7 @@ internal static class Program
     {
         ParserTests();
         EngineTests.Run(Check);
+        BackupTests.Run(Check);
         OperationalTests.Run(Check);
         PreviewTests.Run(Check);
 #if NET48

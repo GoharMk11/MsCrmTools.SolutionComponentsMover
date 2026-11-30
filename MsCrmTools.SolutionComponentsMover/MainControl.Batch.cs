@@ -25,6 +25,11 @@ namespace MsCrmTools.SolutionComponentsMover
 
         public override void UpdateConnection(IOrganizationService newService, ConnectionDetail detail, string actionName, object parameter)
         {
+            if (actionName == "AdditionalOrganization" && parameter is BackupConnectionSlot slot)
+            {
+                SetBackupConnection(slot, newService, detail);
+                return;
+            }
             cancelBatch = true;
             connectionGeneration++;
             loadedConnectionUrl = null;
@@ -93,6 +98,7 @@ namespace MsCrmTools.SolutionComponentsMover
         private void SetBatchBusy(bool busy, bool executing = false)
         {
             batchBusy = busy;
+            UpdateBackupActions();
             splitContainer2.Enabled = !busy;
             pnlOptions.Enabled = !busy;
             pnlBatch.Enabled = !busy;

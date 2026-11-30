@@ -38,7 +38,15 @@ internal static class HostUiTests
                 var workspace = type.GetField("workspace", Flags).GetValue(control);
                 var workspaceType = workspace.GetType();
                 var tabs = (TabControl)workspaceType.GetProperty("Tabs", Flags).GetValue(workspace);
-                check(tabs.TabPages.Count == 3 && tabs.SelectedIndex == 0, "actual production plugin constructs on Setup");
+                check(tabs.TabPages.Cast<TabPage>().Select(page => page.Text)
+                    .SequenceEqual(new[] { "Setup", "Preview", "Results", "Backup Builder" })
+                    && tabs.SelectedIndex == 0, "actual production plugin opens on Setup with a separate Backup Builder tab");
+                var backupResults = (ListView)type.GetField("backupResults", Flags).GetValue(control);
+                check(backupResults.Columns.Cast<ColumnHeader>().Select(column => column.Text)
+                    .SequenceEqual(new[] { "Component Name", "Component Type", "Source ID", "Target ID", "Status", "Details" }),
+                    "Backup Builder has the required comparison columns");
+                var buildBackup = (Button)type.GetField("backupBuild", Flags).GetValue(control);
+                check(!buildBackup.Enabled, "Backup Builder requires a completed analysis before enabling build");
                 var resultsList = (ListView)type.GetField("lvLogs", Flags).GetValue(control);
                 check(resultsList.Columns.Cast<ColumnHeader>().Any(c => c.Text == "Component name") && resultsList.Columns.Count == 9, "production Results and CSV include component names");
                 var buildLabel = (Label)workspaceType.GetProperty("BuildStatus", Flags).GetValue(workspace);

@@ -1,7 +1,7 @@
 name: Batch copier Windows validation
 on:
   push:
-    branches: [feature/batch-solution-import]
+    branches: [feature/batch-solution-import, feature/backup-builder]
   pull_request:
 permissions:
   contents: read

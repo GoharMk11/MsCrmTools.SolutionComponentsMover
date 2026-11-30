@@ -67,6 +67,7 @@ namespace MsCrmTools.SolutionComponentsMover
             exportRunReport = new ToolStripButton("Export run report") { Enabled = false, Visible = false };
             exportRunReport.Click += (s, e) => ExportRunReport();
             tsMain.Items.Add(exportRunReport);
+            InitializeBackupBuilder();
             UpdateWorkspaceNavigation();
         }
 

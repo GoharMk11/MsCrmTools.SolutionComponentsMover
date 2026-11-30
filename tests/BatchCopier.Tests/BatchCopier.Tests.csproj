@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="BackupTests.cs" />
+    <Compile Include="../../MsCrmTools.SolutionComponentsMover/AppCode/BackupBuilder.cs" Link="BackupBuilder.cs" />
     <Compile Include="OperationalTests.cs" />
     <Compile Include="../../MsCrmTools.SolutionComponentsMover/AppCode/BuildInfo.cs" Link="BuildInfo.cs" />
     <Compile Include="../../MsCrmTools.SolutionComponentsMover/AppCode/RunReports.cs" Link="RunReports.cs" />
