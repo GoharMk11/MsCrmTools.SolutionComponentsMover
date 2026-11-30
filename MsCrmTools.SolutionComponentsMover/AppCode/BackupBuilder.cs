@@ -36,7 +36,7 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
         public BackupSolutionInfo(string releaseDisplayName, string releaseUniqueName, DateTime date)
         {
             if (string.IsNullOrWhiteSpace(releaseDisplayName) || string.IsNullOrWhiteSpace(releaseUniqueName))
-                throw new InvalidOperationException("The STAGE release display name or unique name is missing.");
+                throw new InvalidOperationException("The Source release display name or unique name is missing.");
 
             ReleaseDisplayName = releaseDisplayName;
             DisplayName = "backup_" + releaseDisplayName;
@@ -71,7 +71,7 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
             var sourceOrg = (WhoAmIResponse)stage.Execute(new WhoAmIRequest());
             var targetOrg = (WhoAmIResponse)prod.Execute(new WhoAmIRequest());
             if (sourceOrg.OrganizationId == targetOrg.OrganizationId)
-                throw new InvalidOperationException("Select different CRM organizations for STAGE and PROD.");
+                throw new InvalidOperationException("Select different CRM organizations for Source and Target.");
 
             var components = new SolutionManager(stage).RetrieveComponentsFromSolutions(new List<Guid> { releaseId }, null, true);
             var types = components.Select(c => c.GetAttributeValue<OptionSetValue>("componenttype")?.Value ?? 0).ToList();
@@ -83,7 +83,7 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
             var targetKeys = new Dictionary<Tuple<int, Guid>, string>();
             if (types.Any(IsEntityMetadata))
             {
-                progress(0, "Reading STAGE and PROD metadata...");
+                progress(0, "Reading Source and Target metadata...");
                 sourceKeys = ReadMetadata(stage, metadata);
                 targetKeys = ReadMetadata(prod, metadata);
             }
@@ -114,21 +114,21 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
                     var key = Tuple.Create(row.Type, row.SourceId);
                     if (row.Type == 1 && row.RootBehavior != 0 && row.RootBehavior != 1 && row.RootBehavior != 2)
                     {
-                        Unsupported(row, "STAGE did not return a recognized entity inclusion scope.");
+                        Unsupported(row, "Source did not return a recognized entity inclusion scope.");
                     }
                     else if (IsEntityMetadata(row.Type))
                     {
                         if (sourceKeys.TryGetValue(key, out row.Name))
                             Match(row, targetMatches[row.Type + "|" + row.Name]);
                         else
-                            Unsupported(row, "STAGE metadata did not return a stable identifier.");
+                            Unsupported(row, "Source metadata did not return a stable identifier.");
                     }
                     else if (row.Type == 9)
                     {
                         if (sourceOptions.TryGetValue(row.SourceId, out row.Name))
                             Match(row, targetOptions[row.Name]);
                         else
-                            Unsupported(row, "STAGE did not return a named global option set.");
+                            Unsupported(row, "Source did not return a named global option set.");
                     }
                     else if (RecordKeys.TryGetValue(row.Type, out var fields))
                     {
@@ -154,7 +154,7 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
                 {
                     row.TargetId = null;
                     row.Status = BackupStatus.Ambiguous;
-                    row.Details = "Multiple STAGE components matched this PROD component.";
+                    row.Details = "Multiple Source components matched this Target component.";
                 }
             }
 
@@ -176,15 +176,15 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
             var release = stage.Retrieve("solution", releaseId, new ColumnSet("uniquename", "friendlyname", "publisherid"));
             if (!string.Equals(backup.UniqueName, "backup_" + release.GetAttributeValue<string>("uniquename"), StringComparison.Ordinal)
                 || !string.Equals(backup.ReleaseDisplayName, release.GetAttributeValue<string>("friendlyname"), StringComparison.Ordinal))
-                throw new InvalidOperationException("The STAGE release name changed. Reselect the STAGE connection and reanalyze.");
+                throw new InvalidOperationException("The Source release name changed. Reselect the Source connection and reanalyze.");
 
             var publisher = release.GetAttributeValue<EntityReference>("publisherid");
             if (publisher == null)
-                throw new InvalidOperationException("The STAGE release publisher is missing.");
+                throw new InvalidOperationException("The Source release publisher is missing.");
             var publisherName = stage.Retrieve("publisher", publisher.Id, new ColumnSet("uniquename"))
                 .GetAttributeValue<string>("uniquename");
             if (string.IsNullOrWhiteSpace(publisherName))
-                throw new InvalidOperationException("The STAGE release publisher unique name is missing.");
+                throw new InvalidOperationException("The Source release publisher unique name is missing.");
 
             var publishers = new QueryExpression("publisher") { TopCount = 2, ColumnSet = new ColumnSet(false) };
             publishers.Criteria.AddCondition("uniquename", ConditionOperator.Equal, publisherName);
@@ -208,7 +208,7 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
                 ["publisherid"] = targetPublishers[0].ToEntityReference(),
                 ["version"] = backup.Version
             };
-            progress(33, "Creating " + backup.UniqueName + " in PROD...");
+            progress(33, "Creating " + backup.UniqueName + " in Target...");
             Guid solutionId;
             try
             {
@@ -250,6 +250,25 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
                 progress(33 + index * 67 / found.Count, $"Processed {index} of {found.Count} matched components in {backup.UniqueName}.");
             }
             return solutionId;
+        }
+
+        public byte[] Export(Guid solutionId, string uniqueName)
+        {
+            var solution = prod.Retrieve("solution", solutionId, new ColumnSet("uniquename", "ismanaged"));
+            if (!string.Equals(solution.GetAttributeValue<string>("uniquename"), uniqueName, StringComparison.Ordinal)
+                || solution.GetAttributeValue<bool>("ismanaged"))
+                throw new InvalidOperationException("The unmanaged backup solution could not be verified in Target.");
+
+            var response = (ExportSolutionResponse)prod.Execute(new ExportSolutionRequest
+            {
+                SolutionName = uniqueName,
+                Managed = false
+            });
+            var bytes = response.ExportSolutionFile;
+            if (bytes == null || bytes.Length == 0)
+                throw new InvalidOperationException("Target returned an empty solution export.");
+
+            return bytes;
         }
 
         private static string Identity(BackupComponent row)
@@ -310,7 +329,7 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
             if (string.IsNullOrWhiteSpace(row.Name)
                 || (row.Type == 29 && source.GetAttributeValue<OptionSetValue>("type")?.Value != 1))
             {
-                Unsupported(row, "STAGE did not return a supported component identity.");
+                Unsupported(row, "Source did not return a supported component identity.");
                 return;
             }
 
@@ -335,17 +354,17 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
             {
                 row.TargetId = matches[0];
                 row.Status = BackupStatus.Found;
-                row.Details = "Matched component identity in PROD.";
+                row.Details = "Matched component identity in Target.";
             }
             else if (matches.Count == 0)
             {
                 row.Status = BackupStatus.Missing;
-                row.Details = "No component with the same identity exists in PROD.";
+                row.Details = "No component with the same identity exists in Target.";
             }
             else
             {
                 row.Status = BackupStatus.Ambiguous;
-                row.Details = "Multiple PROD components have the same identity.";
+                row.Details = "Multiple Target components have the same identity.";
             }
         }
 

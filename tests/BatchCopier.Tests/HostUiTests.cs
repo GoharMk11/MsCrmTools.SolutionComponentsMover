@@ -47,6 +47,13 @@ internal static class HostUiTests
                     "Backup Builder has the required comparison columns");
                 var buildBackup = (Button)type.GetField("backupBuild", Flags).GetValue(control);
                 check(!buildBackup.Enabled, "Backup Builder requires a completed analysis before enabling build");
+                var exportBackup = (Button)type.GetField("backupExport", Flags).GetValue(control);
+                check(exportBackup.Text == "Export Backup Solution" && !exportBackup.Enabled,
+                    "backup export requires a built solution");
+                var sourceConnection = (Button)type.GetField("backupSourceButton", Flags).GetValue(control);
+                var targetConnection = (Button)type.GetField("backupTargetButton", Flags).GetValue(control);
+                check(sourceConnection.Text == "Select Source" && targetConnection.Text == "Select Target",
+                    "backup connections have environment-neutral labels");
                 var resultsList = (ListView)type.GetField("lvLogs", Flags).GetValue(control);
                 check(resultsList.Columns.Cast<ColumnHeader>().Any(c => c.Text == "Component name") && resultsList.Columns.Count == 9, "production Results and CSV include component names");
                 var buildLabel = (Label)workspaceType.GetProperty("BuildStatus", Flags).GetValue(workspace);

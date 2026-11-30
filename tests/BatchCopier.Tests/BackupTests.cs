@@ -62,7 +62,7 @@ internal static class BackupTests
         check(stage.Created == null && prod.Created == null && stage.Adds.Count + prod.Adds.Count == 0, "backup analysis is read only");
 
         ExpectFailure(() => new BackupBuilder(stage, stage).Analyze(release.Id, IgnoreProgress),
-            "Select different CRM organizations for STAGE and PROD.", check);
+            "Select different CRM organizations for Source and Target.", check);
         prod.Records.Remove(targetPublisher);
         ExpectFailure(() => builder.Build(release.Id, names, rows, IgnoreProgress),
             "Publisher 'client' was not found in the target environment.", check);
@@ -97,6 +97,14 @@ internal static class BackupTests
             && prod.Created.GetAttributeValue<EntityReference>("publisherid").Id == targetPublisher.Id
             && !prod.Created.Contains("configurationpageid") && !prod.Created.GetAttributeValue<bool>("ismanaged"),
             "automatic solution fields use the PROD publisher and unmanaged create defaults");
+        var zip = builder.Export(id, names.UniqueName);
+        check(zip.SequenceEqual(new byte[] { 80, 75, 5, 6 }) && prod.ExportRequest.SolutionName == names.UniqueName
+            && !prod.ExportRequest.Managed && stage.ExportRequest == null, "backup exports the exact Target solution as unmanaged");
+        prod.ExportRequest = null;
+        ExpectFailure(() => builder.Export(id, "another_solution"),
+            "The unmanaged backup solution could not be verified in Target.", check);
+        check(prod.ExportRequest == null, "name mismatch blocks the export request");
+
         check(stage.Created == null && stage.Adds.Count == 0, "backup never writes to STAGE");
         check(prod.Adds.Count == 4 && prod.Adds.All(request => !request.AddRequiredComponents && request.SolutionUniqueName == names.UniqueName),
             "backup only attempts matched components with dependencies disabled");
@@ -130,6 +138,7 @@ internal static class BackupTests
         public readonly List<Entity> Records = new List<Entity>();
         public readonly List<AddSolutionComponentRequest> Adds = new List<AddSolutionComponentRequest>();
         public Entity Created;
+        public ExportSolutionRequest ExportRequest;
         public Guid FailedComponent;
 
         public Entity Add(string table, params string[] fields)
@@ -173,6 +182,11 @@ internal static class BackupTests
                 return new WhoAmIResponse { Results = { ["OrganizationId"] = organizationId } };
             if (request is RetrieveAllEntitiesRequest)
                 return new RetrieveAllEntitiesResponse { Results = { ["EntityMetadata"] = Metadata.ToArray() } };
+            if (request is ExportSolutionRequest export)
+            {
+                ExportRequest = export;
+                return new ExportSolutionResponse { Results = { ["ExportSolutionFile"] = new byte[] { 80, 75, 5, 6 } } };
+            }
             if (request is AddSolutionComponentRequest add)
             {
                 Adds.Add(add);
@@ -186,6 +200,7 @@ internal static class BackupTests
         {
             Created = row;
             row.Id = Guid.NewGuid();
+            Records.Add(row);
             return row.Id;
         }
 

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.IO;
 using System.Windows.Forms;
 using XrmToolBox.Extensibility;
 using Label = System.Windows.Forms.Label;
@@ -13,20 +14,21 @@ namespace MsCrmTools.SolutionComponentsMover
 {
     public partial class MainControl
     {
-        private enum BackupConnectionSlot { Stage, Prod }
+        private enum BackupConnectionSlot { Source, Target }
 
-        private IOrganizationService backupStage;
-        private IOrganizationService backupProd;
-        private string backupProdUrl;
+        private IOrganizationService backupSource;
+        private IOrganizationService backupTarget;
+        private string backupTargetUrl;
         private readonly ComboBox backupRelease = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
-        private readonly Button backupStageButton = new Button { Text = "Select STAGE", AutoSize = true };
-        private readonly Button backupProdButton = new Button { Text = "Select PROD", AutoSize = true };
+        private readonly Button backupSourceButton = new Button { Text = "Select Source", AutoSize = true };
+        private readonly Button backupTargetButton = new Button { Text = "Select Target", AutoSize = true };
         private readonly Button backupAnalyze = new Button { Text = "Analyze Components", AutoSize = true };
         private readonly Button backupBuild = new Button { Text = "Build Backup Solution", AutoSize = true };
+        private readonly Button backupExport = new Button { Text = "Export Backup Solution", AutoSize = true };
         private readonly TextBox backupSummary = new TextBox
         {
             Dock = DockStyle.Top, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Height = 80,
-            Text = "Select the STAGE and PROD connections."
+            Text = "Select the Source and Target connections."
         };
         private readonly ProgressBar backupProgress = new ProgressBar { Dock = DockStyle.Top, Height = 14 };
         private readonly ListView backupResults = new ListView
@@ -35,6 +37,8 @@ namespace MsCrmTools.SolutionComponentsMover
         };
 
         private List<BackupComponent> backupRows;
+        private Guid? builtBackupId;
+        private BackupSolutionInfo builtBackup;
 
         private void InitializeBackupBuilder()
         {
@@ -46,12 +50,13 @@ namespace MsCrmTools.SolutionComponentsMover
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-            actions.Controls.Add(backupStageButton);
-            actions.Controls.Add(backupProdButton);
-            actions.Controls.Add(new Label { Text = "STAGE Release Solution", AutoSize = true, Margin = new Padding(8, 8, 3, 0) });
+            actions.Controls.Add(backupSourceButton);
+            actions.Controls.Add(backupTargetButton);
+            actions.Controls.Add(new Label { Text = "Release Solution", AutoSize = true, Margin = new Padding(8, 8, 3, 0) });
             actions.Controls.Add(backupRelease);
             actions.Controls.Add(backupAnalyze);
             actions.Controls.Add(backupBuild);
+            actions.Controls.Add(backupExport);
             backupRelease.DisplayMember = nameof(BackupRelease.DisplayName);
 
             backupResults.Columns.Add("Component Name", 200);
@@ -67,11 +72,12 @@ namespace MsCrmTools.SolutionComponentsMover
             page.Controls.Add(layout);
             workspace.Tabs.TabPages.Add(page);
 
-            backupStageButton.Click += (s, e) => SelectBackupConnection(BackupConnectionSlot.Stage);
-            backupProdButton.Click += (s, e) => SelectBackupConnection(BackupConnectionSlot.Prod);
+            backupSourceButton.Click += (s, e) => SelectBackupConnection(BackupConnectionSlot.Source);
+            backupTargetButton.Click += (s, e) => SelectBackupConnection(BackupConnectionSlot.Target);
             backupRelease.SelectedIndexChanged += (s, e) => ClearBackupAnalysis();
             backupAnalyze.Click += (s, e) => AnalyzeBackup();
             backupBuild.Click += (s, e) => BuildBackup();
+            backupExport.Click += (s, e) => ExportBackup();
             UpdateBackupActions();
         }
 
@@ -89,44 +95,50 @@ namespace MsCrmTools.SolutionComponentsMover
         private void SetBackupConnection(BackupConnectionSlot slot, IOrganizationService service, ConnectionDetail detail)
         {
             if (batchBusy || service == null || detail == null) return;
-            if (slot == BackupConnectionSlot.Prod)
+            if (slot == BackupConnectionSlot.Target)
             {
-                backupProd = service;
-                backupProdUrl = detail.WebApplicationUrl;
-                backupProdButton.Text = "PROD · " + detail.ConnectionName;
+                backupTarget = service;
+                backupTargetUrl = detail.WebApplicationUrl;
+                backupTargetButton.Text = "Target · " + detail.ConnectionName;
                 ClearBackupAnalysis();
                 return;
             }
 
-            backupStage = service;
-            backupStageButton.Text = "STAGE · " + detail.ConnectionName;
+            backupSource = service;
+            backupSourceButton.Text = "Source · " + detail.ConnectionName;
             backupRelease.Items.Clear();
             ClearBackupAnalysis();
-            RunBackupWork("Loading STAGE solutions...", (worker, args) =>
+            RunBackupWork("Loading Source solutions...", (worker, args) =>
             {
                 args.Result = new SolutionManager(service).RetrieveSolutions()
                     .Select(solution => new BackupRelease(solution)).OrderBy(solution => solution.DisplayName).ToArray();
             }, result =>
             {
                 backupRelease.Items.AddRange((BackupRelease[])result);
-                backupSummary.Text = backupRelease.Items.Count == 0 ? "No visible STAGE solutions were returned." : "Select the STAGE Release Solution.";
+                backupSummary.Text = backupRelease.Items.Count == 0 ? "No visible Source solutions were returned." : "Select the Release Solution.";
             });
         }
 
-        private void ClearBackupAnalysis()
+        private void ClearBackupAnalysis(bool resetExport = true)
         {
+            if (resetExport)
+            {
+                builtBackupId = null;
+                builtBackup = null;
+            }
             backupRows = null;
             backupResults.Items.Clear();
             backupProgress.Value = 0;
-            backupSummary.Text = "Select STAGE, PROD, and a STAGE Release Solution, then analyze components.";
+            backupSummary.Text = "Select Source, Target, and a Release Solution, then analyze components.";
             UpdateBackupActions();
         }
 
         private void UpdateBackupActions()
         {
             backupRelease.Enabled = !batchBusy && backupRelease.Items.Count > 0;
-            backupStageButton.Enabled = backupProdButton.Enabled = !batchBusy;
-            backupAnalyze.Enabled = !batchBusy && backupStage != null && backupProd != null && backupRelease.SelectedItem != null;
+            backupSourceButton.Enabled = backupTargetButton.Enabled = !batchBusy;
+            backupAnalyze.Enabled = !batchBusy && backupSource != null && backupTarget != null && backupRelease.SelectedItem != null;
+            backupExport.Enabled = !batchBusy && builtBackupId.HasValue;
             backupBuild.Enabled = backupAnalyze.Enabled && backupRows != null && backupRows.Any(row => row.Status == BackupStatus.Found);
         }
 
@@ -134,8 +146,8 @@ namespace MsCrmTools.SolutionComponentsMover
         {
             if (!backupAnalyze.Enabled) return;
             var release = (BackupRelease)backupRelease.SelectedItem;
-            var builder = new BackupBuilder(backupStage, backupProd);
-            ClearBackupAnalysis();
+            var builder = new BackupBuilder(backupSource, backupTarget);
+            ClearBackupAnalysis(false);
             RunBackupWork("Analyzing components...", (worker, args) =>
             {
                 args.Result = builder.Analyze(release.Id, (percent, message) => worker.ReportProgress(percent, message));
@@ -153,19 +165,24 @@ namespace MsCrmTools.SolutionComponentsMover
             var rows = backupRows;
             var backup = new BackupSolutionInfo(release.Name, release.UniqueName, DateTime.Today);
             var matched = rows.Count(row => row.Status == BackupStatus.Found);
-            var confirmation = $"{backup.DisplayName} ({backup.UniqueName})\n{backupProdButton.Text}\n{backupProdUrl}\n\n"
-                + FormatBackupCounts(rows, matched) + "\n\nCreate this unmanaged backup solution with the matched PROD components?";
+            var confirmation = $"{backup.DisplayName} ({backup.UniqueName})\n{backupTargetButton.Text}\n{backupTargetUrl}\n\n"
+                + FormatBackupCounts(rows, matched) + "\n\nCreate this unmanaged backup solution with the matched Target components?";
             if (MessageBox.Show(this, confirmation, "Build Backup Solution", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
 
-            var builder = new BackupBuilder(backupStage, backupProd);
+            var builder = new BackupBuilder(backupSource, backupTarget);
             RunBackupWork("Verifying the analysis before creating the backup...", (worker, args) =>
             {
                 args.Result = builder.Build(release.Id, backup, rows, (percent, message) => worker.ReportProgress(percent, message));
             }, result =>
             {
                 var added = rows.Count(row => row.Status == BackupStatus.Added);
+                if (added > 0)
+                {
+                    builtBackupId = (Guid)result;
+                    builtBackup = backup;
+                }
                 var failed = rows.Count(row => row.Status == BackupStatus.Failed);
                 var outcome = added == 0 ? "Failed" : failed > 0 ? "Partially completed"
                     : added == rows.Count ? "Completed successfully" : "Completed with warnings";
@@ -173,7 +190,50 @@ namespace MsCrmTools.SolutionComponentsMover
             });
         }
 
-        private void RunBackupWork(string message, Action<BackgroundWorker, DoWorkEventArgs> work, Action<object> complete)
+        private void ExportBackup()
+        {
+            if (!backupExport.Enabled) return;
+            var backup = builtBackup;
+            var id = builtBackupId.Value;
+            var builder = new BackupBuilder(backupSource, backupTarget);
+            using (var dialog = new SaveFileDialog
+            {
+                Title = "Export Backup Solution",
+                Filter = "Solution ZIP (*.zip)|*.zip",
+                FileName = $"{backup.UniqueName}_{backup.Version}.zip",
+                DefaultExt = "zip",
+                OverwritePrompt = true
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                var path = dialog.FileName;
+                var summary = backupSummary.Text;
+                RunBackupWork("Exporting the unmanaged backup solution from Target...", (worker, args) =>
+                {
+                    var bytes = builder.Export(id, backup.UniqueName);
+                    var temporaryPath = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
+                    try
+                    {
+                        File.WriteAllBytes(temporaryPath, bytes);
+                        if (File.Exists(path))
+                            File.Replace(temporaryPath, path, null);
+                        else
+                            File.Move(temporaryPath, path);
+                    }
+                    finally
+                    {
+                        if (File.Exists(temporaryPath))
+                            File.Delete(temporaryPath);
+                    }
+                }, result =>
+                {
+                    backupProgress.Value = 100;
+                    backupSummary.Text = summary + "\r\nExported to " + path;
+                }, error => backupSummary.Text = summary + "\r\nExport failed. " + error.Message);
+            }
+        }
+
+        private void RunBackupWork(string message, Action<BackgroundWorker, DoWorkEventArgs> work, Action<object> complete, Action<Exception> failure = null)
         {
             backupProgress.Value = 0;
             backupSummary.Text = message;
@@ -193,6 +253,7 @@ namespace MsCrmTools.SolutionComponentsMover
                     try
                     {
                         if (args.Error == null) complete(args.Result);
+                        else if (failure != null) failure(args.Error);
                         else backupSummary.Text = "Failed\r\n" + args.Error.Message;
                     }
                     finally
