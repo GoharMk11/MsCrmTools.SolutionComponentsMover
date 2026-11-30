@@ -1,6 +1,7 @@
 using McTools.Xrm.Connection;
 using Microsoft.Xrm.Sdk;
 using MsCrmTools.SolutionComponentsMover.AppCode;
+using MsCrmTools.SolutionComponentsMover.UserControls;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -8,7 +9,6 @@ using System.Linq;
 using System.IO;
 using System.Windows.Forms;
 using XrmToolBox.Extensibility;
-using Label = System.Windows.Forms.Label;
 
 namespace MsCrmTools.SolutionComponentsMover
 {
@@ -19,7 +19,7 @@ namespace MsCrmTools.SolutionComponentsMover
         private IOrganizationService backupSource;
         private IOrganizationService backupTarget;
         private string backupTargetUrl;
-        private readonly ComboBox backupRelease = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320 };
+        private readonly Button backupReleaseButton = new Button { Text = "Search Release Solutions…", AutoSize = true };
         private readonly Button backupSourceButton = new Button { Text = "Select Source", AutoSize = true };
         private readonly Button backupTargetButton = new Button { Text = "Select Target", AutoSize = true };
         private readonly Button backupAnalyze = new Button { Text = "Analyze Components", AutoSize = true };
@@ -36,6 +36,8 @@ namespace MsCrmTools.SolutionComponentsMover
             View = View.Details, Dock = DockStyle.Fill, FullRowSelect = true, GridLines = true
         };
 
+        private Entity[] backupReleases = Array.Empty<Entity>();
+        private BackupRelease selectedBackupRelease;
         private List<BackupComponent> backupRows;
         private Guid? builtBackupId;
         private BackupSolutionInfo builtBackup;
@@ -52,12 +54,10 @@ namespace MsCrmTools.SolutionComponentsMover
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
             actions.Controls.Add(backupSourceButton);
             actions.Controls.Add(backupTargetButton);
-            actions.Controls.Add(new Label { Text = "Release Solution", AutoSize = true, Margin = new Padding(8, 8, 3, 0) });
-            actions.Controls.Add(backupRelease);
+            actions.Controls.Add(backupReleaseButton);
             actions.Controls.Add(backupAnalyze);
             actions.Controls.Add(backupBuild);
             actions.Controls.Add(backupExport);
-            backupRelease.DisplayMember = nameof(BackupRelease.DisplayName);
 
             backupResults.Columns.Add("Component Name", 200);
             backupResults.Columns.Add("Component Type", 125);
@@ -74,7 +74,7 @@ namespace MsCrmTools.SolutionComponentsMover
 
             backupSourceButton.Click += (s, e) => SelectBackupConnection(BackupConnectionSlot.Source);
             backupTargetButton.Click += (s, e) => SelectBackupConnection(BackupConnectionSlot.Target);
-            backupRelease.SelectedIndexChanged += (s, e) => ClearBackupAnalysis();
+            backupReleaseButton.Click += (s, e) => SearchBackupReleases();
             backupAnalyze.Click += (s, e) => AnalyzeBackup();
             backupBuild.Click += (s, e) => BuildBackup();
             backupExport.Click += (s, e) => ExportBackup();
@@ -106,17 +106,63 @@ namespace MsCrmTools.SolutionComponentsMover
 
             backupSource = service;
             backupSourceButton.Text = "Source · " + detail.ConnectionName;
-            backupRelease.Items.Clear();
+            backupReleases = Array.Empty<Entity>();
+            selectedBackupRelease = null;
+            backupReleaseButton.Text = "Search Release Solutions…";
             ClearBackupAnalysis();
             RunBackupWork("Loading Source solutions...", (worker, args) =>
             {
                 args.Result = new SolutionManager(service).RetrieveSolutions()
-                    .Select(solution => new BackupRelease(solution)).OrderBy(solution => solution.DisplayName).ToArray();
+                    .OrderBy(solution => solution.GetAttributeValue<string>("friendlyname")).ToArray();
             }, result =>
             {
-                backupRelease.Items.AddRange((BackupRelease[])result);
-                backupSummary.Text = backupRelease.Items.Count == 0 ? "No visible Source solutions were returned." : "Select the Release Solution.";
+                backupReleases = (Entity[])result;
+                backupSummary.Text = backupReleases.Length == 0 ? "No visible Source solutions were returned." : "Search for the Release Solution.";
             });
+        }
+
+        private void SearchBackupReleases()
+        {
+            if (!backupReleaseButton.Enabled) return;
+
+            using (var dialog = new Form
+            {
+                Text = "Search Release Solutions", StartPosition = FormStartPosition.CenterParent,
+                Width = 900, Height = 520
+            })
+            {
+                var picker = new SolutionPicker
+                {
+                    CanDisplayManagedSolutions = true, MultiSelect = false, Dock = DockStyle.Fill
+                };
+                picker.LoadSolutions(backupReleases);
+                if (selectedBackupRelease != null)
+                    picker.SelectSolutionsByIds(new[] { selectedBackupRelease.Id });
+
+                var select = new Button { Text = "Select", AutoSize = true, DialogResult = DialogResult.OK };
+                var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
+                var footer = new FlowLayoutPanel
+                {
+                    AutoSize = true, Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft
+                };
+                footer.Controls.Add(cancel);
+                footer.Controls.Add(select);
+                select.Enabled = picker.SelectedSolutions.Count == 1;
+                picker.SelectionChanged += (s, e) => select.Enabled = picker.SelectedSolutions.Count == 1;
+                picker.OnSolutionSelected += (s, e) => select.PerformClick();
+                dialog.Controls.Add(picker);
+                dialog.Controls.Add(footer);
+                dialog.AcceptButton = select;
+                dialog.CancelButton = cancel;
+
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                var solution = picker.SelectedSolutions.Single();
+                if (solution.Id == selectedBackupRelease?.Id) return;
+
+                selectedBackupRelease = new BackupRelease(solution);
+                backupReleaseButton.Text = "Release Solution · " + selectedBackupRelease.DisplayName;
+                ClearBackupAnalysis();
+            }
         }
 
         private void ClearBackupAnalysis(bool resetExport = true)
@@ -135,9 +181,9 @@ namespace MsCrmTools.SolutionComponentsMover
 
         private void UpdateBackupActions()
         {
-            backupRelease.Enabled = !batchBusy && backupRelease.Items.Count > 0;
+            backupReleaseButton.Enabled = !batchBusy && backupReleases.Length > 0;
             backupSourceButton.Enabled = backupTargetButton.Enabled = !batchBusy;
-            backupAnalyze.Enabled = !batchBusy && backupSource != null && backupTarget != null && backupRelease.SelectedItem != null;
+            backupAnalyze.Enabled = !batchBusy && backupSource != null && backupTarget != null && selectedBackupRelease != null;
             backupExport.Enabled = !batchBusy && builtBackupId.HasValue;
             backupBuild.Enabled = backupAnalyze.Enabled && backupRows != null && backupRows.Any(row => row.Status == BackupStatus.Found);
         }
@@ -145,7 +191,7 @@ namespace MsCrmTools.SolutionComponentsMover
         private void AnalyzeBackup()
         {
             if (!backupAnalyze.Enabled) return;
-            var release = (BackupRelease)backupRelease.SelectedItem;
+            var release = selectedBackupRelease;
             var builder = new BackupBuilder(backupSource, backupTarget);
             ClearBackupAnalysis(false);
             RunBackupWork("Analyzing components...", (worker, args) =>
@@ -161,7 +207,7 @@ namespace MsCrmTools.SolutionComponentsMover
         private void BuildBackup()
         {
             if (!backupBuild.Enabled) return;
-            var release = (BackupRelease)backupRelease.SelectedItem;
+            var release = selectedBackupRelease;
             var rows = backupRows;
             var backup = new BackupSolutionInfo(release.Name, release.UniqueName, DateTime.Today);
             var matched = rows.Count(row => row.Status == BackupStatus.Found);
