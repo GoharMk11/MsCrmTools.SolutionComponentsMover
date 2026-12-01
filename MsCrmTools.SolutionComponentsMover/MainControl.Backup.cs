@@ -1,5 +1,7 @@
 using McTools.Xrm.Connection;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Client;
+using Microsoft.Xrm.Tooling.Connector;
 using MsCrmTools.SolutionComponentsMover.AppCode;
 using MsCrmTools.SolutionComponentsMover.UserControls;
 using System;
@@ -18,6 +20,7 @@ namespace MsCrmTools.SolutionComponentsMover
 
         private IOrganizationService backupSource;
         private IOrganizationService backupTarget;
+        private string backupSourceUrl;
         private string backupTargetUrl;
         private readonly Button backupReleaseButton = new Button { Text = "Search Release Solutions…", AutoSize = true };
         private readonly Button backupSourceButton = new Button { Text = "Select Source", AutoSize = true };
@@ -105,6 +108,7 @@ namespace MsCrmTools.SolutionComponentsMover
             }
 
             backupSource = service;
+            backupSourceUrl = detail.WebApplicationUrl;
             backupSourceButton.Text = "Source · " + detail.ConnectionName;
             backupReleases = Array.Empty<Entity>();
             selectedBackupRelease = null;
@@ -188,11 +192,29 @@ namespace MsCrmTools.SolutionComponentsMover
             backupBuild.Enabled = backupAnalyze.Enabled && backupRows != null && backupRows.Any(row => row.Status == BackupStatus.Found);
         }
 
+        private BackupBuilder CreateBackupBuilder()
+        {
+            return new BackupBuilder(backupSource, backupTarget, GetBackupServiceEndpoint,
+                backupSourceUrl, backupTargetUrl, message => LogInfo("{0}", message));
+        }
+
+        private static Uri GetBackupServiceEndpoint(IOrganizationService service)
+        {
+            if (service is CrmServiceClient client)
+                return client.OrganizationWebProxyClient?.Endpoint?.Address?.Uri
+                    ?? client.OrganizationServiceProxy?.ServiceConfiguration?.CurrentServiceEndpoint?.Address?.Uri;
+            if (service is OrganizationServiceProxy proxy)
+                return proxy.ServiceConfiguration?.CurrentServiceEndpoint?.Address?.Uri;
+            if (service is Microsoft.Xrm.Sdk.WebServiceClient.OrganizationWebProxyClient webProxy)
+                return webProxy.Endpoint?.Address?.Uri;
+            return null;
+        }
+
         private void AnalyzeBackup()
         {
             if (!backupAnalyze.Enabled) return;
             var release = selectedBackupRelease;
-            var builder = new BackupBuilder(backupSource, backupTarget);
+            var builder = CreateBackupBuilder();
             ClearBackupAnalysis(false);
             RunBackupWork("Analyzing components...", (worker, args) =>
             {
@@ -217,7 +239,7 @@ namespace MsCrmTools.SolutionComponentsMover
                 MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
 
-            var builder = new BackupBuilder(backupSource, backupTarget);
+            var builder = CreateBackupBuilder();
             RunBackupWork("Verifying the analysis before creating the backup...", (worker, args) =>
             {
                 args.Result = builder.Build(release.Id, backup, rows, (percent, message) => worker.ReportProgress(percent, message));
@@ -241,7 +263,7 @@ namespace MsCrmTools.SolutionComponentsMover
             if (!backupExport.Enabled) return;
             var backup = builtBackup;
             var id = builtBackupId.Value;
-            var builder = new BackupBuilder(backupSource, backupTarget);
+            var builder = CreateBackupBuilder();
             using (var dialog = new SaveFileDialog
             {
                 Title = "Export Backup Solution",

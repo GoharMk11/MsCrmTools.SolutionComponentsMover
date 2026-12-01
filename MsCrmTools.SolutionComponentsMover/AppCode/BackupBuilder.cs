@@ -1,6 +1,7 @@
 using Microsoft.Crm.Sdk.Messages;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Organization;
 using Microsoft.Xrm.Sdk.Metadata;
 using Microsoft.Xrm.Sdk.Query;
 using System;
@@ -60,18 +61,98 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
         private readonly IOrganizationService stage;
         private readonly IOrganizationService prod;
 
-        public BackupBuilder(IOrganizationService stage, IOrganizationService prod)
+        private readonly Func<IOrganizationService, Uri> getServiceEndpoint;
+        private readonly string sourceProfileUrl;
+        private readonly string targetProfileUrl;
+        private readonly Action<string> log;
+
+        public BackupBuilder(IOrganizationService stage, IOrganizationService prod,
+            Func<IOrganizationService, Uri> getServiceEndpoint, string sourceProfileUrl, string targetProfileUrl,
+            Action<string> log)
         {
             this.stage = stage;
             this.prod = prod;
+            this.getServiceEndpoint = getServiceEndpoint;
+            this.sourceProfileUrl = sourceProfileUrl;
+            this.targetProfileUrl = targetProfileUrl;
+            this.log = log;
+        }
+
+        private void VerifyOrganizations()
+        {
+            var source = ResolveOrganization(stage, sourceProfileUrl, "Source");
+            var target = ResolveOrganization(prod, targetProfileUrl, "Target");
+            if (ReferenceEquals(stage, prod))
+                throw new InvalidOperationException("Source and Target use the same CRM service instance. Select separate connections.");
+            if (source.Overlaps(target))
+                throw new InvalidOperationException("Source and Target resolve to the same CRM environment or a known URL alias. Select separate environments.");
+        }
+
+        private HashSet<string> ResolveOrganization(IOrganizationService service, string profileUrl, string role)
+        {
+            try
+            {
+                var identity = (WhoAmIResponse)service.Execute(new WhoAmIRequest());
+                var endpoint = NormalizeEndpoint(getServiceEndpoint(service)?.AbsoluteUri);
+                log($"{role} CRM endpoint: {endpoint}; OrganizationId: {identity.OrganizationId:D}");
+                if (identity.OrganizationId == Guid.Empty)
+                    throw new InvalidOperationException("CRM did not return an OrganizationId.");
+
+                var response = (RetrieveCurrentOrganizationResponse)service.Execute(new RetrieveCurrentOrganizationRequest());
+                var detail = response.Detail;
+                if (detail == null || detail.OrganizationId != identity.OrganizationId || detail.Endpoints == null)
+                    throw new InvalidOperationException("The connected CRM did not return matching organization endpoint information.");
+
+                var published = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var pair in detail.Endpoints)
+                    if (pair.Key == EndpointType.OrganizationService || pair.Key == EndpointType.WebApplication)
+                        published.Add(NormalizeEndpoint(pair.Value));
+
+                if (published.Count == 0)
+                    throw new InvalidOperationException("The connected CRM did not publish any organization endpoints.");
+                published.Add(endpoint);
+                if (!published.Contains(NormalizeEndpoint(profileUrl)))
+                    throw new InvalidOperationException("The selected connection URL does not match the live CRM endpoint or a published alias.");
+                return published;
+            }
+            catch (Exception error)
+            {
+                var message = $"Could not verify the {role} CRM environment. {error.Message}";
+                log(message);
+                throw new InvalidOperationException(message, error);
+            }
+        }
+
+        private static string NormalizeEndpoint(string value)
+        {
+            if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                || string.IsNullOrEmpty(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo))
+                throw new InvalidOperationException("A valid HTTP or HTTPS organization endpoint URL is required.");
+
+            if (uri.AbsolutePath.IndexOf("%2f", StringComparison.OrdinalIgnoreCase) >= 0
+                || uri.AbsolutePath.IndexOf("%5c", StringComparison.OrdinalIgnoreCase) >= 0)
+                throw new InvalidOperationException("An organization endpoint URL contains an encoded path separator.");
+
+            var path = Uri.UnescapeDataString(uri.AbsolutePath).TrimEnd('/');
+            var servicePaths = new[] { "/XRMServices/2011/Organization.svc", "/XRMServices/2011/OrganizationData.svc" };
+            foreach (var servicePath in servicePaths)
+            {
+                var index = path.IndexOf(servicePath, StringComparison.OrdinalIgnoreCase);
+                if (index >= 0 && (index + servicePath.Length == path.Length || path[index + servicePath.Length] == '/'))
+                {
+                    path = path.Substring(0, index);
+                    break;
+                }
+            }
+
+            return new UriBuilder(uri.Scheme, uri.IdnHost.TrimEnd('.'), uri.IsDefaultPort ? -1 : uri.Port,
+                path.TrimEnd('/').ToLowerInvariant()).Uri.AbsoluteUri.TrimEnd('/');
         }
 
         public List<BackupComponent> Analyze(Guid releaseId, Action<int, string> progress)
         {
-            var sourceOrg = (WhoAmIResponse)stage.Execute(new WhoAmIRequest());
-            var targetOrg = (WhoAmIResponse)prod.Execute(new WhoAmIRequest());
-            if (sourceOrg.OrganizationId == targetOrg.OrganizationId)
-                throw new InvalidOperationException("Select different CRM organizations for Source and Target.");
+            VerifyOrganizations();
 
             var components = new SolutionManager(stage).RetrieveComponentsFromSolutions(new List<Guid> { releaseId }, null, true);
             var types = components.Select(c => c.GetAttributeValue<OptionSetValue>("componenttype")?.Value ?? 0).ToList();

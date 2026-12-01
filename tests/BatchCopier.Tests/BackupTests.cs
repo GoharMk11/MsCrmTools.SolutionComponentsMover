@@ -3,6 +3,7 @@ using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Metadata;
 using Microsoft.Xrm.Sdk.Query;
+using Microsoft.Xrm.Sdk.Organization;
 using MsCrmTools.SolutionComponentsMover.AppCode;
 using System;
 using System.Collections.Generic;
@@ -34,8 +35,18 @@ internal static class BackupTests
             !createdRelease.GetAttributeValue<bool>("ismanaged"), "release is created unmanaged with the Ameriabank publisher");
         ExpectFailure(() => releases.CreateRelease(newRelease), "Solution 'Client_v4_52_0' already exists.", check);
 
-        var stage = new BackupCrm();
-        var prod = new BackupCrm();
+        var stage = new BackupCrm { Url = "https://source.example/Stage" };
+        var prod = new BackupCrm { Url = "https://target.example/Prod", OrganizationId = stage.OrganizationId };
+        var identityLog = new List<string>();
+        BackupBuilder CreateBuilder(BackupCrm source, BackupCrm target, string sourceProfile, string targetProfile) =>
+            new BackupBuilder(source, target, service =>
+            {
+                var crm = (BackupCrm)service;
+                return crm.ServiceEndpoint == null ? null : new Uri(crm.ServiceEndpoint);
+            }, sourceProfile, targetProfile, identityLog.Add);
+        stage.ServiceEndpoint = "https://SOURCE.example:443/Stage/XRMServices/2011/Organization.svc/web?test=1";
+        prod.ServiceEndpoint = "https://TARGET.example/Prod/XRMServices/2011/Organization.svc";
+        var builder = CreateBuilder(stage, prod, "https://source.example/STAGE/", prod.Url);
         var release = stage.Add("solution", "friendlyname", "client_v4.52", "uniquename", "client_v4_52");
         var sourcePublisher = stage.Add("publisher", "uniquename", "client");
         var targetPublisher = prod.Add("publisher", "uniquename", "client");
@@ -68,7 +79,6 @@ internal static class BackupTests
         prod.Add("webresource", "name", "client_/duplicate.js");
         prod.Add("webresource", "name", "client_/duplicate.js");
 
-        var builder = new BackupBuilder(stage, prod);
         var names = new BackupSolutionInfo("client_v4.52", "client_v4_52", new DateTime(2026, 11, 30));
         check(names.DisplayName == "backup_client_v4.52" && names.UniqueName == "backup_client_v4_52"
             && names.Version == "2026.11.30.1", "backup builds the specified display name, unique name and version");
@@ -81,8 +91,32 @@ internal static class BackupTests
         check(rows.Single(row => row.Type == 999).Status == BackupStatus.Unsupported, "backup identifies unsupported types");
         check(stage.Created == null && prod.Created == null && stage.Adds.Count + prod.Adds.Count == 0, "backup analysis is read only");
 
-        ExpectFailure(() => new BackupBuilder(stage, stage).Analyze(release.Id, IgnoreProgress),
-            "Select different CRM organizations for Source and Target.", check);
+        check(identityLog.Any(line => line == $"Source CRM endpoint: https://source.example/stage; OrganizationId: {stage.OrganizationId:D}")
+            && identityLog.Any(line => line == $"Target CRM endpoint: https://target.example/prod; OrganizationId: {prod.OrganizationId:D}"),
+            "cloned IDs are accepted on separate normalized endpoints and both are logged");
+        ExpectFailure(() => CreateBuilder(stage, stage, stage.Url, stage.Url).Analyze(release.Id, IgnoreProgress),
+            "Source and Target use the same CRM service instance. Select separate connections.", check);
+
+        var sameEndpoint = new BackupCrm { Url = stage.Url, ServiceEndpoint = "https://source.example/Stage/" };
+        ExpectFailure(() => CreateBuilder(stage, sameEndpoint, stage.Url, sameEndpoint.Url).Analyze(release.Id, IgnoreProgress),
+            "Source and Target resolve to the same CRM environment or a known URL alias. Select separate environments.", check);
+        prod.PublishedService = "https://SOURCE.example:443/Stage/XRMServices/2011/Organization.svc/";
+        ExpectFailure(() => builder.Build(release.Id, names, rows, IgnoreProgress),
+            "Source and Target resolve to the same CRM environment or a known URL alias. Select separate environments.", check);
+        check(prod.Created == null && prod.Adds.Count == 0, "a server-published alias blocks writes after analysis");
+        prod.PublishedService = null;
+
+        ExpectFailure(() => CreateBuilder(prod, stage, stage.Url, prod.Url).Analyze(release.Id, IgnoreProgress),
+            "Could not verify the Source CRM environment. The selected connection URL does not match the live CRM endpoint or a published alias.", check);
+        prod.ReportedOrganizationId = Guid.NewGuid();
+        ExpectFailure(() => builder.Build(release.Id, names, rows, IgnoreProgress),
+            "Could not verify the Target CRM environment. The connected CRM did not return matching organization endpoint information.", check);
+        prod.ReportedOrganizationId = null;
+        var liveEndpoint = prod.ServiceEndpoint;
+        prod.ServiceEndpoint = null;
+        ExpectFailure(() => builder.Build(release.Id, names, rows, IgnoreProgress),
+            "Could not verify the Target CRM environment. A valid HTTP or HTTPS organization endpoint URL is required.", check);
+        prod.ServiceEndpoint = liveEndpoint;
         prod.Records.Remove(targetPublisher);
         ExpectFailure(() => builder.Build(release.Id, names, rows, IgnoreProgress),
             "Publisher 'client' was not found in the target environment.", check);
@@ -153,7 +187,11 @@ internal static class BackupTests
 
     private sealed class BackupCrm : IOrganizationService
     {
-        private readonly Guid organizationId = Guid.NewGuid();
+        public Guid OrganizationId = Guid.NewGuid();
+        public Guid? ReportedOrganizationId;
+        public string Url;
+        public string ServiceEndpoint;
+        public string PublishedService;
         public readonly List<EntityMetadata> Metadata = new List<EntityMetadata>();
         public readonly List<Entity> Records = new List<Entity>();
         public readonly List<AddSolutionComponentRequest> Adds = new List<AddSolutionComponentRequest>();
@@ -200,7 +238,17 @@ internal static class BackupTests
         public OrganizationResponse Execute(OrganizationRequest request)
         {
             if (request is WhoAmIRequest)
-                return new WhoAmIResponse { Results = { ["OrganizationId"] = organizationId } };
+                return new WhoAmIResponse { Results = { ["OrganizationId"] = OrganizationId } };
+            if (request is RetrieveCurrentOrganizationRequest)
+            {
+                var detail = new OrganizationDetail
+                {
+                    OrganizationId = ReportedOrganizationId ?? OrganizationId,
+                    Endpoints = new EndpointCollection { { EndpointType.WebApplication, Url } }
+                };
+                if (PublishedService != null) detail.Endpoints.Add(EndpointType.OrganizationService, PublishedService);
+                return new RetrieveCurrentOrganizationResponse { Results = { ["Detail"] = detail } };
+            }
             if (request is RetrieveAllEntitiesRequest)
                 return new RetrieveAllEntitiesResponse { Results = { ["EntityMetadata"] = Metadata.ToArray() } };
             if (request is ExportSolutionRequest export)
