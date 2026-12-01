@@ -20,6 +20,7 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
         internal Label ValidationStatus { get; } = new Label { AutoSize = true, Text = "No sources selected.", Padding = new Padding(0, 8, 0, 4) };
         internal ListView Sources { get; } = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false };
         internal ComboBox Target { get; } = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDown, AutoCompleteMode = AutoCompleteMode.SuggestAppend, AutoCompleteSource = AutoCompleteSource.ListItems };
+        internal Button CreateRelease { get; } = new Button { Text = "Create Release Solution…", Dock = DockStyle.Right, AutoSize = true };
         internal Panel AdvancedPanel { get; } = new Panel { Dock = DockStyle.Fill, Height = 36, Visible = false };
         internal CheckBox AdvancedToggle { get; } = new CheckBox { AutoSize = true, Text = "Advanced settings", Padding = new Padding(0, 6, 0, 6) };
         internal Panel PreviewHost { get; } = new Panel { Dock = DockStyle.Fill };
@@ -58,7 +59,12 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
             var sourceGroup = new GroupBox { Text = "Selected sources", Dock = DockStyle.Fill, Padding = new Padding(8), MinimumSize = new Size(0, 140) };
             sourceGroup.Controls.Add(Sources);
             var targetGroup = new GroupBox { Text = "Target release solution (unmanaged)", Dock = DockStyle.Fill, Height = 72, Padding = new Padding(8, 22, 8, 8) };
-            targetGroup.Controls.Add(Target);
+            var targetActions = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
+            targetActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            targetActions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            targetActions.Controls.Add(Target, 0, 0);
+            targetActions.Controls.Add(CreateRelease, 1, 0);
+            targetGroup.Controls.Add(targetActions);
             bestPractice.Dock = DockStyle.Top; bestPractice.Location = Point.Empty;
             AdvancedPanel.Controls.Add(bestPractice);
             AdvancedToggle.CheckedChanged += (s, e) => AdvancedPanel.Visible = AdvancedToggle.Checked;
@@ -96,6 +102,16 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
                 Target.SelectedIndex = -1; lastTargetId = null;
             }
             finally { updatingTarget = false; }
+        }
+
+        internal void SelectTarget(Guid solutionId)
+        {
+            for (var index = 0; index < Target.Items.Count; index++)
+            {
+                if (((TargetChoice)Target.Items[index]).Entity.Id != solutionId) continue;
+                Target.SelectedIndex = index;
+                return;
+            }
         }
 
         internal void SetSources(IEnumerable<Entity> selected)

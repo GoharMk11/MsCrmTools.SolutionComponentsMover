@@ -46,6 +46,49 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
             return RetrieveAll(qe);
         }
 
+        internal Entity CreateRelease(ReleaseName release)
+        {
+            var duplicate = new QueryExpression("solution") { ColumnSet = new ColumnSet(false), TopCount = 1 };
+            duplicate.Criteria.AddCondition("uniquename", ConditionOperator.Equal, release.UniqueName);
+            var message = $"Solution '{release.UniqueName}' already exists.";
+            if (service.RetrieveMultiple(duplicate).Entities.Count > 0)
+                throw new InvalidOperationException(message);
+
+            var publishers = new QueryExpression("publisher")
+            {
+                ColumnSet = new ColumnSet("friendlyname"),
+                TopCount = 2,
+                Criteria = new FilterExpression(LogicalOperator.Or)
+            };
+            publishers.Criteria.AddCondition("uniquename", ConditionOperator.Equal, ReleaseName.Publisher);
+            publishers.Criteria.AddCondition("friendlyname", ConditionOperator.Equal, ReleaseName.Publisher);
+            var matches = service.RetrieveMultiple(publishers).Entities;
+            if (matches.Count != 1)
+                throw new InvalidOperationException(matches.Count == 0
+                    ? $"Publisher '{ReleaseName.Publisher}' was not found in the connected organization."
+                    : $"More than one publisher matches '{ReleaseName.Publisher}' in the connected organization.");
+
+            var publisher = matches[0].ToEntityReference();
+            publisher.Name = matches[0].GetAttributeValue<string>("friendlyname") ?? ReleaseName.Publisher;
+            var solution = new Entity("solution")
+            {
+                ["friendlyname"] = release.DisplayName,
+                ["uniquename"] = release.UniqueName,
+                ["version"] = release.Version,
+                ["publisherid"] = publisher
+            };
+            try
+            {
+                solution.Id = service.Create(solution);
+            }
+            catch (System.ServiceModel.FaultException<OrganizationServiceFault> error) when
+                (error.Detail?.ErrorCode == unchecked((int)0x80040237) && service.RetrieveMultiple(duplicate).Entities.Count > 0)
+            {
+                throw new InvalidOperationException(message, error);
+            }
+            return solution;
+        }
+
         internal List<InputValidationResult> ResolveInputs(IEnumerable<SolutionInput> inputs, string connectedUrl)
         {
             var results = new List<InputValidationResult>();
@@ -323,6 +366,35 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
         public const int EnvironmentVariableDefinition = 380;
         public const int EnvironmentVariableValue = 381;
         // add others here as needed
+    }
+
+    internal sealed class ReleaseName
+    {
+        internal const string Publisher = "Ameriabank";
+
+        internal static IReadOnlyList<string> Prefixes { get; } =
+            Array.AsReadOnly(new[] { "Client", "Loan", "NPA", "DynamicsPlatform" });
+
+        private ReleaseName(string prefix, string number, DateTime date)
+        {
+            DisplayName = $"{prefix}_v4.{number}";
+            UniqueName = DisplayName.Replace('.', '_');
+            Version = date.ToString("yyyy.MM.dd", System.Globalization.CultureInfo.InvariantCulture) + ".1";
+        }
+
+        internal string DisplayName { get; }
+        internal string UniqueName { get; }
+        internal string Version { get; }
+
+        internal static ReleaseName Parse(string prefix, string number, DateTime date)
+        {
+            number = number.Trim();
+            return Prefixes.Contains(prefix) && System.Text.RegularExpressions.Regex.IsMatch(number, @"\A[0-9]{1,2}\.[0-9]\z")
+                ? new ReleaseName(prefix, number, date)
+                : null;
+        }
+
+
     }
 
 }

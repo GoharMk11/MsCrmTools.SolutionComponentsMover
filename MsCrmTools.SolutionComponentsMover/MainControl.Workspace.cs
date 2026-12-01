@@ -1,3 +1,4 @@
+using XrmToolBox.Extensibility;
 using Microsoft.Xrm.Sdk;
 using MsCrmTools.SolutionComponentsMover.AppCode;
 using MsCrmTools.SolutionComponentsMover.UserControls;
@@ -57,6 +58,7 @@ namespace MsCrmTools.SolutionComponentsMover
                 var keep = sourceSolutionPicker.SelectedSolutions.Where(x => !removed.Contains(x.Id)).Select(x => x.Id).ToList();
                 sourceSolutionPicker.ClearSelection(); sourceSolutionPicker.SelectSolutionsByIds(keep);
             };
+            workspace.CreateRelease.Click += (s, e) => OpenCreateRelease();
             workspace.TargetChanged += (s, e) =>
             {
                 if (batchBusy) return;
@@ -85,6 +87,78 @@ namespace MsCrmTools.SolutionComponentsMover
             {
                 exportRunReport.Visible = workspace.Tabs.SelectedTab == workspace.ResultsPage;
                 exportRunReport.Enabled = lastRunReport != null && !batchBusy;
+            }
+        }
+
+        private void OpenCreateRelease()
+        {
+            if (!RequireReady(false)) return;
+
+            var generation = connectionGeneration;
+            var service = Service;
+            var date = DateTime.Today;
+
+            using (var dialog = new Form
+            {
+                Text = "Create Release Solution · " + ConnectionDetail.ConnectionName, StartPosition = FormStartPosition.CenterParent,
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink
+            })
+            {
+                var fields = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Padding = new Padding(12) };
+                var prefix = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+                prefix.Items.AddRange(ReleaseName.Prefixes.Cast<object>().ToArray());
+                var number = new TextBox { Width = 100, MaxLength = 4 };
+                var preview = new Label { AutoSize = true };
+                var create = new Button { Text = "Create", AutoSize = true, DialogResult = DialogResult.OK };
+                var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
+                var actions = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft };
+                actions.Controls.Add(cancel);
+                actions.Controls.Add(create);
+                fields.Controls.Add(new Label { Text = "Prefix", AutoSize = true }, 0, 0);
+                fields.Controls.Add(prefix, 1, 0);
+                fields.Controls.Add(new Label { Text = "Number (e.g. 52.0)", AutoSize = true }, 0, 1);
+                fields.Controls.Add(number, 1, 1);
+                fields.Controls.Add(new Label { Text = "Publisher", AutoSize = true }, 0, 2);
+                fields.Controls.Add(new Label { Text = ReleaseName.Publisher, AutoSize = true }, 1, 2);
+                fields.Controls.Add(preview, 1, 3);
+                fields.Controls.Add(actions, 1, 4);
+                dialog.Controls.Add(fields);
+                dialog.AcceptButton = create;
+                dialog.CancelButton = cancel;
+
+                ReleaseName release = null;
+                Action update = () =>
+                {
+                    release = ReleaseName.Parse(prefix.SelectedItem as string, number.Text, date);
+                    preview.Text = release == null ? "" : $"{release.DisplayName}\r\n{release.UniqueName}\r\nVersion {release.Version}";
+                    create.Enabled = release != null;
+                };
+                prefix.SelectedIndexChanged += (s, e) => update();
+                number.TextChanged += (s, e) => update();
+                prefix.SelectedIndex = 0;
+                dialog.Shown += (s, e) => number.Focus();
+                if (dialog.ShowDialog(ParentForm) != DialogResult.OK || generation != connectionGeneration) return;
+
+                SetBatchBusy(true);
+                WorkAsync(new WorkAsyncInfo
+                {
+                    Message = "Creating " + release.DisplayName + "…",
+                    Work = (worker, args) => args.Result = new SolutionManager(service).CreateRelease(release),
+                    PostWorkCallBack = args =>
+                    {
+                        SetBatchBusy(false);
+                        if (generation != connectionGeneration) return;
+                        if (args.Error != null) { ShowBatchError(args.Error); return; }
+                        var solution = (Entity)args.Result;
+                        managerSolutions.Add(solution);
+                        var sourceIds = sourceSolutionPicker.SelectedSolutions.Select(source => source.Id).ToList();
+                        sourceSolutionPicker.LoadSolutions(managerSolutions);
+                        sourceSolutionPicker.SelectSolutionsByIds(sourceIds);
+                        targetSolutionPicker.LoadSolutions(managerSolutions);
+                        workspace.SetTargets(managerSolutions);
+                        workspace.SelectTarget(solution.Id);
+                    }
+                });
             }
         }
 

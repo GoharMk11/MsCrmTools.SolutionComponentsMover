@@ -14,6 +14,26 @@ internal static class BackupTests
 
     public static void Run(Action<bool, string> check)
     {
+        var releaseCrm = new BackupCrm();
+        var date = new DateTime(2026, 12, 1);
+        check(ReleaseName.Prefixes.SequenceEqual(new[] { "Client", "Loan", "NPA", "DynamicsPlatform" }), "release offers the four agreed prefixes");
+        var newRelease = ReleaseName.Parse("Client", "52.0", date);
+        check(newRelease.DisplayName == "Client_v4.52.0" && newRelease.UniqueName == "Client_v4_52_0" &&
+            newRelease.Version == "2026.12.01.1" && ReleaseName.Parse("Client", "52", date) == null &&
+            ReleaseName.Parse("Unknown", "52.0", date) == null, "release naming validates the suffix and uses a date-based CRM version");
+        var releases = new SolutionManager(releaseCrm);
+        ExpectFailure(() => releases.CreateRelease(newRelease),
+            "Publisher 'Ameriabank' was not found in the connected organization.", check);
+        var releasePublisher = releaseCrm.Add("publisher", "uniquename", "abk", "friendlyname", "Ameriabank");
+        var duplicatePublisher = releaseCrm.Add("publisher", "uniquename", "Ameriabank");
+        ExpectFailure(() => releases.CreateRelease(newRelease),
+            "More than one publisher matches 'Ameriabank' in the connected organization.", check);
+        releaseCrm.Records.Remove(duplicatePublisher);
+        var createdRelease = releases.CreateRelease(newRelease);
+        check(createdRelease.GetAttributeValue<EntityReference>("publisherid").Id == releasePublisher.Id &&
+            !createdRelease.GetAttributeValue<bool>("ismanaged"), "release is created unmanaged with the Ameriabank publisher");
+        ExpectFailure(() => releases.CreateRelease(newRelease), "Solution 'Client_v4_52_0' already exists.", check);
+
         var stage = new BackupCrm();
         var prod = new BackupCrm();
         var release = stage.Add("solution", "friendlyname", "client_v4.52", "uniquename", "client_v4_52");
@@ -163,15 +183,16 @@ internal static class BackupTests
         {
             var expression = (QueryExpression)query;
             var matches = Records.Where(row => row.LogicalName == expression.EntityName);
-            foreach (var condition in expression.Criteria.Conditions)
+            bool MatchesCondition(Entity row, ConditionExpression condition)
             {
-                matches = matches.Where(row =>
-                {
-                    var value = row.GetAttributeValue<object>(condition.AttributeName);
-                    if (value is EntityReference reference) value = reference.Id;
-                    return condition.Operator == ConditionOperator.Null ? value == null : condition.Values.Contains(value);
-                });
+                var value = row.GetAttributeValue<object>(condition.AttributeName);
+                if (value is EntityReference reference) value = reference.Id;
+                return condition.Operator == ConditionOperator.Null ? value == null : condition.Values.Contains(value);
             }
+
+            matches = matches.Where(row => expression.Criteria.FilterOperator == LogicalOperator.Or
+                ? expression.Criteria.Conditions.Any(condition => MatchesCondition(row, condition))
+                : expression.Criteria.Conditions.All(condition => MatchesCondition(row, condition)));
             if (expression.TopCount.HasValue) matches = matches.Take(expression.TopCount.Value);
             return new EntityCollection(matches.ToList());
         }
