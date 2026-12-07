@@ -1,6 +1,7 @@
 using McTools.Xrm.Connection;
 using Microsoft.Crm.Sdk.Messages;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Messages;
 using MsCrmTools.SolutionComponentsMover.AppCode;
 using System;
 using System.IO;
@@ -138,11 +139,11 @@ namespace MsCrmTools.SolutionComponentsMover
             var stageUrl = deployStageUrl;
             var confirmation = $"Solution: {release.Target.Name} ({release.Target.UniqueName})\n\n"
                 + $"From Test: {release.EnvironmentUrl}\nTo Stage: {deployStageName}\n{stageUrl}\n\n"
-                + "Export the unmanaged solution from Test and import it into Stage?";
+                + "Export the unmanaged solution from Test, import it into Stage, and publish all pending customizations in Stage?";
             if (MessageBox.Show(this, confirmation, "Confirm Test → Stage deployment", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
 
-            RunDeployWork("Exporting from Test and importing to Stage…", () =>
+            RunDeployWork("Exporting, importing, and publishing on Stage…", () =>
             {
                 var verifier = new BackupBuilder(source, stage, GetBackupServiceEndpoint,
                     release.EnvironmentUrl, stageUrl, message => LogInfo("{0}", message));
@@ -168,7 +169,15 @@ namespace MsCrmTools.SolutionComponentsMover
                 {
                     throw new InvalidOperationException($"Stage import did not complete successfully. Check import job {jobId:D} before retrying. ZIP retained at {path}. {error.Message}", error);
                 }
-                return $"Imported into Stage. Import job: {jobId:D}. ZIP: {path}";
+                try
+                {
+                    stage.Execute(new PublishAllXmlRequest());
+                }
+                catch (Exception error)
+                {
+                    throw new InvalidOperationException($"Stage import succeeded, but publishing could not be confirmed. Check publishing in Stage without repeating the import. Import job: {jobId:D}. ZIP: {path}. {error.Message}", error);
+                }
+                return $"Imported and published on Stage. Import job: {jobId:D}. ZIP: {path}";
             });
         }
 
