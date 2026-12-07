@@ -94,6 +94,7 @@
     <Compile Include="AppCode\CopySettings.cs" />
     <Compile Include="AppCode\BackupBuilder.cs" />
     <Compile Include="MainControl.Backup.cs" />
+    <Compile Include="MainControl.Deploy.cs" />
     <Compile Include="AppCode\ListViewColumnSorter.cs" />
     <Compile Include="AppCode\ListViewToCsv.cs" />
     <Compile Include="AppCode\MetadataHelper.cs" />

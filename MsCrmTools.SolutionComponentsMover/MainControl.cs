@@ -126,7 +126,7 @@ namespace MsCrmTools.SolutionComponentsMover
             CloseTool();
         }
 
-        private void tsbCopyComponents_Click(object sender, EventArgs e)
+        private void CopyComponents_Click(object sender, EventArgs e)
         {
             ExecuteBatch();
         }

@@ -38,7 +38,6 @@ namespace MsCrmTools.SolutionComponentsMover
             this.tsbCloseThisTab = new System.Windows.Forms.ToolStripButton();
             this.toolStripSeparator2 = new System.Windows.Forms.ToolStripSeparator();
             this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
-            this.tsbCopyComponents = new System.Windows.Forms.ToolStripButton();
             this.toolStripSeparator3 = new System.Windows.Forms.ToolStripSeparator();
             this.tsddbLogs = new System.Windows.Forms.ToolStripDropDownButton();
             this.exportLogsToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -77,7 +76,6 @@ namespace MsCrmTools.SolutionComponentsMover
             this.tsbCloseThisTab,
             this.toolStripSeparator2,
             this.toolStripSeparator1,
-            this.tsbCopyComponents,
             this.toolStripSeparator3,
             this.tsddbLogs,
             this.toolStripSeparator4,
@@ -110,15 +108,7 @@ namespace MsCrmTools.SolutionComponentsMover
             this.toolStripSeparator1.Name = "toolStripSeparator1";
             this.toolStripSeparator1.Size = new System.Drawing.Size(6, 39);
             // 
-            // tsbCopyComponents
             // 
-            this.tsbCopyComponents.Image = ((System.Drawing.Image)(resources.GetObject("tsbCopyComponents.Image")));
-            this.tsbCopyComponents.ImageTransparentColor = System.Drawing.Color.Magenta;
-            this.tsbCopyComponents.Name = "tsbCopyComponents";
-            this.tsbCopyComponents.Size = new System.Drawing.Size(246, 36);
-            this.tsbCopyComponents.Text = "Copy All";
-            this.tsbCopyComponents.ToolTipText = "Execute the reviewed preview into one target solution";
-            this.tsbCopyComponents.Click += new System.EventHandler(this.tsbCopyComponents_Click);
             // 
             // toolStripSeparator3
             // 
@@ -374,7 +364,6 @@ namespace MsCrmTools.SolutionComponentsMover
             tsMain.Items.Insert(6, tslProgress);
             tspBatch = new System.Windows.Forms.ToolStripProgressBar { Minimum = 0, Maximum = 100, Value = 0 };
             tsMain.Items.Insert(7, tspBatch);
-            tsbCopyComponents.Enabled = false;
             targetSolutionPicker.MultiSelect = false;
             lvLogs.Columns.Clear();
             lvLogs.Columns.Add("Source Solution(s)", 210);
@@ -410,7 +399,6 @@ namespace MsCrmTools.SolutionComponentsMover
         private System.Windows.Forms.ToolStripButton tsbCloseThisTab;
         private System.Windows.Forms.ToolStripSeparator toolStripSeparator2;
         private System.Windows.Forms.ToolStripSeparator toolStripSeparator1;
-        private System.Windows.Forms.ToolStripButton tsbCopyComponents;
         private System.Windows.Forms.SplitContainer splitContainer2;
         private System.Windows.Forms.GroupBox gbSource;
         private UserControls.SolutionPicker sourceSolutionPicker;

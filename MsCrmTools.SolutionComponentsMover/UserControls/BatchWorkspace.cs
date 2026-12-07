@@ -20,6 +20,7 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
         internal Label ValidationStatus { get; } = new Label { AutoSize = true, Text = "No sources selected.", Padding = new Padding(0, 8, 0, 4) };
         internal ListView Sources { get; } = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false };
         internal ComboBox Target { get; } = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDown, AutoCompleteMode = AutoCompleteMode.SuggestAppend, AutoCompleteSource = AutoCompleteSource.ListItems };
+        internal Button CopyComponents { get; } = new Button { Text = "Copy components", AutoSize = true, Enabled = false, Anchor = AnchorStyles.Right };
         internal Button LoadSolutions { get; } = new Button { Text = "Load solutions", AutoSize = true };
         internal Button CreateRelease { get; } = new Button { Text = "Create target solution…", AutoSize = true };
         internal Panel AdvancedPanel { get; } = new Panel { Dock = DockStyle.Fill, Height = 36, Visible = false };
@@ -78,7 +79,14 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
             setup.Controls.Add(sourceActions, 0, 0); setup.Controls.Add(sourceGroup, 0, 1); setup.Controls.Add(ValidationStatus, 0, 2);
             setup.Controls.Add(targetGroup, 0, 3); setup.Controls.Add(AdvancedToggle, 0, 4); setup.Controls.Add(AdvancedPanel, 0, 5); setup.Controls.Add(previewButton, 0, 6);
             SetupPage.Controls.Add(setup);
-            PreviewHost.Controls.Add(PreviewEmpty); PreviewPage.Controls.Add(PreviewHost);
+            var previewLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            previewLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            previewLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            previewLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            PreviewHost.Controls.Add(PreviewEmpty);
+            previewLayout.Controls.Add(PreviewHost, 0, 0);
+            previewLayout.Controls.Add(CopyComponents, 0, 1);
+            PreviewPage.Controls.Add(previewLayout);
             ResultsPage.Controls.Add(ResultsSummary);
             Target.SelectedIndexChanged += (s, e) => NotifyTargetChanged();
             Target.TextChanged += (s, e) => NotifyTargetChanged();
