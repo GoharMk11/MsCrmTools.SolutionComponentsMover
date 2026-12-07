@@ -279,25 +279,27 @@ namespace MsCrmTools.SolutionComponentsMover
                 RunBackupWork("Exporting the unmanaged backup solution from Target...", (worker, args) =>
                 {
                     var bytes = builder.Export(id, backup.UniqueName);
-                    var temporaryPath = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
-                    try
-                    {
-                        File.WriteAllBytes(temporaryPath, bytes);
-                        if (File.Exists(path))
-                            File.Replace(temporaryPath, path, null);
-                        else
-                            File.Move(temporaryPath, path);
-                    }
-                    finally
-                    {
-                        if (File.Exists(temporaryPath))
-                            File.Delete(temporaryPath);
-                    }
+                    WriteSolutionZip(path, bytes);
                 }, result =>
                 {
                     backupProgress.Value = 100;
                     backupSummary.Text = summary + "\r\nExported to " + path;
                 }, error => backupSummary.Text = summary + "\r\nExport failed. " + error.Message);
+            }
+        }
+
+        private static void WriteSolutionZip(string path, byte[] bytes)
+        {
+            var temporaryPath = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                File.WriteAllBytes(temporaryPath, bytes);
+                if (File.Exists(path)) File.Replace(temporaryPath, path, null);
+                else File.Move(temporaryPath, path);
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
             }
         }
 

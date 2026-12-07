@@ -17,8 +17,14 @@ internal static class PickerTests
             form.Show();
             var first = Solution("First");
             var second = Solution("Second");
+            var created = new DateTime(2026, 11, 24);
+            first["createdon"] = created;
+            second["createdon"] = created;
+            second.Attributes.Remove("installedon");
             picker.LoadSolutions(new[] { first, second });
             var list = (ListView)typeof(SolutionPicker).GetField("lvSolutions", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(picker);
+            check(list.Items[0].SubItems[3].Text == DateTime.Today.ToShortDateString(), "installation date is preferred");
+            check(list.Items[1].SubItems[3].Text == created.ToShortDateString(), "creation date replaces missing installation date");
             var filter = (TextBox)typeof(SolutionPicker).GetField("txtFilter", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(picker);
             foreach (ListViewItem item in list.Items) if (((Entity)item.Tag).Id == first.Id) item.Selected = true;
             check(picker.SelectedSolutions.Count == 1 && picker.SelectedSolutions[0].Id == first.Id, "manual source selection");

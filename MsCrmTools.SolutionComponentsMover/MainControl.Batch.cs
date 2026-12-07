@@ -30,6 +30,12 @@ namespace MsCrmTools.SolutionComponentsMover
                 SetBackupConnection(slot, newService, detail);
                 return;
             }
+            if (actionName == "AdditionalOrganization" && parameter is DeployConnectionSlot)
+            {
+                SetDeployStageConnection(newService, detail);
+                return;
+            }
+            preparedRelease = null;
             cancelBatch = true;
             connectionGeneration++;
             loadedConnectionUrl = null;
@@ -89,7 +95,6 @@ namespace MsCrmTools.SolutionComponentsMover
             workspace?.SetPreview(null);
             if (workspace != null) workspace.PreviewPage.Text = "Preview";
             RefreshWorkspaceSources();
-            tsbCopyComponents.Enabled = false;
             UpdateWorkspaceNavigation();
             lblBatchSummary.Text = "Preview required. Target: " + string.Join(", ", targetSolutionPicker.SelectedSolutions
                 .Select(s => s.GetAttributeValue<string>("friendlyname")));
@@ -102,11 +107,9 @@ namespace MsCrmTools.SolutionComponentsMover
             splitContainer2.Enabled = !busy;
             pnlOptions.Enabled = !busy;
             pnlBatch.Enabled = !busy;
-            tsbLoadSolutions.Enabled = !busy;
             tsbCloseThisTab.Enabled = !busy;
             clearLogsToolStripMenuItem.Enabled = !busy;
             exportLogsToolStripMenuItem.Enabled = !busy;
-            tsbCopyComponents.Enabled = !busy && batchPreview != null;
             tsbCancel.Enabled = busy && executing;
             executionActive = busy && executing;
             UpdateWorkspaceNavigation();
@@ -239,6 +242,7 @@ namespace MsCrmTools.SolutionComponentsMover
         {
             if (!RequireReady(true) || batchPreview == null) return;
             var plan = batchPreview;
+            preparedRelease = null;
             var generation = connectionGeneration;
             var manager = sManager;
             var added = 0;
@@ -303,6 +307,9 @@ namespace MsCrmTools.SolutionComponentsMover
                     workspace.ResultsSummary.Text = lblBatchSummary.Text + Environment.NewLine + (runReport.PersistenceWarning ?? "Run report saved locally. Use Export run report for summary, results and the selected plan.");
                     workspace.SetPreview(null);
                     workspace.PreviewPage.Text = "Preview";
+                    if (e.Error == null && runReport.Status == "Finished" && runReport.NotProcessed == 0)
+                        preparedRelease = runReport;
+                    UpdateDeployActions();
                     if (e.Error != null) ShowBatchError(e.Error);
                 }
             });

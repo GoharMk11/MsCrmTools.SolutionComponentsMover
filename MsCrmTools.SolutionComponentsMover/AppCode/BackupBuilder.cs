@@ -78,7 +78,7 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
             this.log = log;
         }
 
-        private void VerifyOrganizations()
+        internal void VerifyOrganizations()
         {
             var source = ResolveOrganization(stage, sourceProfileUrl, "Source");
             var target = ResolveOrganization(prod, targetProfileUrl, "Target");
@@ -335,19 +335,26 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
 
         public byte[] Export(Guid solutionId, string uniqueName)
         {
-            var solution = prod.Retrieve("solution", solutionId, new ColumnSet("uniquename", "ismanaged"));
+            return ExportUnmanaged(prod, solutionId, uniqueName, true);
+        }
+
+        internal static byte[] ExportUnmanaged(IOrganizationService service, Guid solutionId, string uniqueName, bool backup = false)
+        {
+            var solution = service.Retrieve("solution", solutionId, new ColumnSet("uniquename", "ismanaged"));
             if (!string.Equals(solution.GetAttributeValue<string>("uniquename"), uniqueName, StringComparison.Ordinal)
                 || solution.GetAttributeValue<bool>("ismanaged"))
-                throw new InvalidOperationException("The unmanaged backup solution could not be verified in Target.");
+                throw new InvalidOperationException(backup ? "The unmanaged backup solution could not be verified in Target."
+                    : "The unmanaged solution could not be verified in the export environment.");
 
-            var response = (ExportSolutionResponse)prod.Execute(new ExportSolutionRequest
+            var response = (ExportSolutionResponse)service.Execute(new ExportSolutionRequest
             {
                 SolutionName = uniqueName,
                 Managed = false
             });
             var bytes = response.ExportSolutionFile;
             if (bytes == null || bytes.Length == 0)
-                throw new InvalidOperationException("Target returned an empty solution export.");
+                throw new InvalidOperationException(backup ? "Target returned an empty solution export."
+                    : "CRM returned an empty solution export.");
 
             return bytes;
         }

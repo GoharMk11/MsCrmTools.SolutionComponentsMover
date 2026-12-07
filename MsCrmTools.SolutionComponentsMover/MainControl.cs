@@ -88,6 +88,7 @@ namespace MsCrmTools.SolutionComponentsMover
                     workspace.SetTargets(managerSolutions);
                     RefreshWorkspaceSources();
                     loadedConnectionUrl = connectionUrl;
+                    UpdateWorkspaceNavigation();
                     lblConnection.Text = "Connected CRM: " + connectionUrl + " — DEV testing only";
                 }
             });
@@ -126,12 +127,12 @@ namespace MsCrmTools.SolutionComponentsMover
             CloseTool();
         }
 
-        private void tsbCopyComponents_Click(object sender, EventArgs e)
+        private void CopyComponents_Click(object sender, EventArgs e)
         {
             ExecuteBatch();
         }
 
-        private void tsbLoadSolutions_Click(object sender, EventArgs e)
+        private void LoadSolutions_Click(object sender, EventArgs e)
         {
             ExecuteMethod(LoadSolutions);
         }

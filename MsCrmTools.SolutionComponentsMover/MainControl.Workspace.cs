@@ -48,6 +48,8 @@ namespace MsCrmTools.SolutionComponentsMover
             Controls.Remove(tsMain); Controls.Add(workspace); Controls.Add(tsMain);
             foreach (ToolStripItem item in tsMain.Items) if (item is ToolStripSeparator) item.Visible = false;
             toolStripLabel1.Visible = false; tsbCloseThisTab.Visible = false;
+            workspace.LoadSolutions.Click += LoadSolutions_Click;
+            workspace.CopyComponents.Click += CopyComponents_Click;
             workspace.PasteRequested += (s, e) => OpenInputDialog(false);
             workspace.ImportRequested += (s, e) => OpenInputDialog(true);
             workspace.BrowseRequested += (s, e) => OpenManualSources();
@@ -69,6 +71,7 @@ namespace MsCrmTools.SolutionComponentsMover
             exportRunReport = new ToolStripButton("Export run report") { Enabled = false, Visible = false };
             exportRunReport.Click += (s, e) => ExportRunReport();
             tsMain.Items.Add(exportRunReport);
+            InitializeDeployPage();
             InitializeBackupBuilder();
             UpdateWorkspaceNavigation();
         }
@@ -76,18 +79,23 @@ namespace MsCrmTools.SolutionComponentsMover
         private void UpdateWorkspaceNavigation()
         {
             if (workspace == null) return;
-            tsbCopyComponents.Visible = workspace.Tabs.SelectedTab == workspace.PreviewPage;
-            tsbCopyComponents.Enabled = !batchBusy && batchPreview != null && batchPreview.PlannedCount > 0;
-            tsbCopyComponents.Text = batchPreview == null ? "Copy components" : batchPreview.PlannedCount == 0 ? "Nothing to add" : $"Copy {batchPreview.PlannedCount} components";
+            workspace.CopyComponents.Enabled = !batchBusy && batchPreview != null && batchPreview.PlannedCount > 0;
+            workspace.CopyComponents.Text = batchPreview == null ? "Copy components" : batchPreview.PlannedCount == 0 ? "Nothing to add" : $"Copy {batchPreview.PlannedCount} components";
             tsbCancel.Visible = executionActive;
             tslProgress.Visible = tspBatch.Visible = executionActive || workspace.Tabs.SelectedTab == workspace.ResultsPage;
             tsddbLogs.Visible = workspace.Tabs.SelectedTab == workspace.ResultsPage;
+            var setupReady = !batchBusy && loadedConnectionUrl != null
+                && string.Equals(loadedConnectionUrl, ConnectionDetail?.WebApplicationUrl, StringComparison.Ordinal);
+            workspace.SetSetupReady(setupReady);
+            btnPreview.Enabled = setupReady;
             workspace.SetupPage.Enabled = !batchBusy;
             if (exportRunReport != null)
             {
                 exportRunReport.Visible = workspace.Tabs.SelectedTab == workspace.ResultsPage;
                 exportRunReport.Enabled = lastRunReport != null && !batchBusy;
             }
+            UpdateDeployActions();
+            tsMain.Visible = tsMain.Items.Cast<ToolStripItem>().Any(item => item.Available);
         }
 
         private void OpenCreateRelease()

@@ -39,8 +39,28 @@ internal static class HostUiTests
                 var workspaceType = workspace.GetType();
                 var tabs = (TabControl)workspaceType.GetProperty("Tabs", Flags).GetValue(workspace);
                 check(tabs.TabPages.Cast<TabPage>().Select(page => page.Text)
-                    .SequenceEqual(new[] { "Setup", "Preview", "Results", "Backup Builder" })
+                    .SequenceEqual(new[] { "Setup", "Preview", "Results", "Deploy", "Backup Builder" })
                     && tabs.SelectedIndex == 0, "actual production plugin opens on Setup with a separate Backup Builder tab");
+                var load = (Button)workspaceType.GetProperty("LoadSolutions", Flags).GetValue(workspace);
+                var create = (Button)workspaceType.GetProperty("CreateRelease", Flags).GetValue(workspace);
+                var preview = (Button)type.GetField("btnPreview", Flags).GetValue(control);
+                check(load.Enabled && !create.Enabled && !preview.Enabled
+                    && load.Parent.Controls.OfType<Button>().Where(button => button != load).All(button => !button.Enabled),
+                    "Setup requires a successful solution load before enabling dependent actions");
+                var copy = (Button)workspaceType.GetProperty("CopyComponents", Flags).GetValue(workspace);
+                check(tabs.TabPages[1].Contains(copy.Parent) && !copy.Enabled,
+                    "copy is inside Preview and requires a reviewed plan");
+                tabs.SelectedIndex = 3;
+                var deployExport = (Button)type.GetField("deployExport", Flags).GetValue(control);
+                var deployImport = (Button)type.GetField("deployImport", Flags).GetValue(control);
+                check(!deployExport.Enabled && !deployImport.Enabled,
+                    "deployment actions require a completed copy");
+                var role = type.GetMethod("IsDeploymentRole", BindingFlags.NonPublic | BindingFlags.Static);
+                check((bool)role.Invoke(null, new object[] { "https://test-crm.example.test/Org", "test" })
+                    && (bool)role.Invoke(null, new object[] { "https://crm.example.org/staging", "stage" })
+                    && !(bool)role.Invoke(null, new object[] { "https://production.example.org/Org", "stage" }),
+                    "deployment URLs are checked against the selected Test and Stage roles");
+                tabs.SelectedIndex = 0;
                 var backupResults = (ListView)type.GetField("backupResults", Flags).GetValue(control);
                 check(backupResults.Columns.Cast<ColumnHeader>().Select(column => column.Text)
                     .SequenceEqual(new[] { "Component Name", "Component Type", "Source ID", "Target ID", "Status", "Details" }),

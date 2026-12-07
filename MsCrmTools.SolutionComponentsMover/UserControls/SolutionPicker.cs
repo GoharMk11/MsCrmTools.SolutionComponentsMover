@@ -85,7 +85,10 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
                 var item = new ListViewItem(solution.GetAttributeValue<string>("friendlyname"));
                 item.SubItems.Add(solution.GetAttributeValue<string>("uniquename"));
                 item.SubItems.Add(solution.GetAttributeValue<EntityReference>("publisherid").Name);
-                item.SubItems.Add(solution.GetAttributeValue<DateTime>("installedon").ToShortDateString());
+                var displayDate = solution.GetAttributeValue<DateTime>("installedon");
+                if (displayDate == DateTime.MinValue)
+                    displayDate = solution.GetAttributeValue<DateTime>("createdon");
+                item.SubItems.Add(displayDate == DateTime.MinValue ? string.Empty : displayDate.ToShortDateString());
                 item.SubItems.Add(solution.GetAttributeValue<string>("version"));
                 item.SubItems.Add(solution.GetAttributeValue<bool>("ismanaged").ToString());
                 item.Tag = solution;
