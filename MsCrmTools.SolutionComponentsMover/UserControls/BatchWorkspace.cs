@@ -33,6 +33,7 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
         internal event EventHandler BrowseRequested;
         internal event EventHandler RemoveRequested;
         internal event EventHandler TargetChanged;
+        private readonly FlowLayoutPanel sourceActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
         private bool updatingTarget;
         private Guid? lastTargetId;
         private Control previewContent;
@@ -52,7 +53,6 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
             setup.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             setup.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             for (var i = 2; i < 7; i++) setup.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var sourceActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
             sourceActions.Controls.Add(LoadSolutions);
             AddButton(sourceActions, "Paste sources...", () => PasteRequested?.Invoke(this, EventArgs.Empty));
             AddButton(sourceActions, "Import CSV/TXT...", () => ImportRequested?.Invoke(this, EventArgs.Empty));
@@ -91,6 +91,17 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
             Target.SelectedIndexChanged += (s, e) => NotifyTargetChanged();
             Target.TextChanged += (s, e) => NotifyTargetChanged();
             Target.SelectionChangeCommitted += (s, e) => NotifyTargetChanged();
+        }
+
+        internal void SetSetupReady(bool ready)
+        {
+            foreach (Control action in sourceActions.Controls)
+                if (action != LoadSolutions) action.Enabled = ready;
+            Sources.Enabled = ready;
+            Target.Enabled = ready;
+            CreateRelease.Enabled = ready;
+            AdvancedToggle.Enabled = ready;
+            AdvancedPanel.Enabled = ready;
         }
 
         private void NotifyTargetChanged()

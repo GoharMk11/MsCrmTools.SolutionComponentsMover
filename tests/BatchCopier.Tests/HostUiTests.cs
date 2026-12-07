@@ -41,6 +41,12 @@ internal static class HostUiTests
                 check(tabs.TabPages.Cast<TabPage>().Select(page => page.Text)
                     .SequenceEqual(new[] { "Setup", "Preview", "Results", "Deploy", "Backup Builder" })
                     && tabs.SelectedIndex == 0, "actual production plugin opens on Setup with a separate Backup Builder tab");
+                var load = (Button)workspaceType.GetProperty("LoadSolutions", Flags).GetValue(workspace);
+                var create = (Button)workspaceType.GetProperty("CreateRelease", Flags).GetValue(workspace);
+                var preview = (Button)type.GetField("btnPreview", Flags).GetValue(control);
+                check(load.Enabled && !create.Enabled && !preview.Enabled
+                    && load.Parent.Controls.OfType<Button>().Where(button => button != load).All(button => !button.Enabled),
+                    "Setup requires a successful solution load before enabling dependent actions");
                 var copy = (Button)workspaceType.GetProperty("CopyComponents", Flags).GetValue(workspace);
                 check(tabs.TabPages[1].Contains(copy.Parent) && !copy.Enabled,
                     "copy is inside Preview and requires a reviewed plan");

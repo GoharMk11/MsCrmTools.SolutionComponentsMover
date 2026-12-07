@@ -88,6 +88,7 @@ namespace MsCrmTools.SolutionComponentsMover
                     workspace.SetTargets(managerSolutions);
                     RefreshWorkspaceSources();
                     loadedConnectionUrl = connectionUrl;
+                    UpdateWorkspaceNavigation();
                     lblConnection.Text = "Connected CRM: " + connectionUrl + " — DEV testing only";
                 }
             });

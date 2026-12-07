@@ -84,6 +84,10 @@ namespace MsCrmTools.SolutionComponentsMover
             tsbCancel.Visible = executionActive;
             tslProgress.Visible = tspBatch.Visible = executionActive || workspace.Tabs.SelectedTab == workspace.ResultsPage;
             tsddbLogs.Visible = workspace.Tabs.SelectedTab == workspace.ResultsPage;
+            var setupReady = !batchBusy && loadedConnectionUrl != null
+                && string.Equals(loadedConnectionUrl, ConnectionDetail?.WebApplicationUrl, StringComparison.Ordinal);
+            workspace.SetSetupReady(setupReady);
+            btnPreview.Enabled = setupReady;
             workspace.SetupPage.Enabled = !batchBusy;
             if (exportRunReport != null)
             {
