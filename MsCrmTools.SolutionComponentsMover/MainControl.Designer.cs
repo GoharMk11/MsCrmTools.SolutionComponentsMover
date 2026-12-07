@@ -37,7 +37,6 @@ namespace MsCrmTools.SolutionComponentsMover
             this.tsMain = new System.Windows.Forms.ToolStrip();
             this.tsbCloseThisTab = new System.Windows.Forms.ToolStripButton();
             this.toolStripSeparator2 = new System.Windows.Forms.ToolStripSeparator();
-            this.tsbLoadSolutions = new System.Windows.Forms.ToolStripButton();
             this.toolStripSeparator1 = new System.Windows.Forms.ToolStripSeparator();
             this.tsbCopyComponents = new System.Windows.Forms.ToolStripButton();
             this.toolStripSeparator3 = new System.Windows.Forms.ToolStripSeparator();
@@ -77,7 +76,6 @@ namespace MsCrmTools.SolutionComponentsMover
             this.tsMain.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.tsbCloseThisTab,
             this.toolStripSeparator2,
-            this.tsbLoadSolutions,
             this.toolStripSeparator1,
             this.tsbCopyComponents,
             this.toolStripSeparator3,
@@ -105,14 +103,7 @@ namespace MsCrmTools.SolutionComponentsMover
             this.toolStripSeparator2.Name = "toolStripSeparator2";
             this.toolStripSeparator2.Size = new System.Drawing.Size(6, 39);
             // 
-            // tsbLoadSolutions
             // 
-            this.tsbLoadSolutions.Image = ((System.Drawing.Image)(resources.GetObject("tsbLoadSolutions.Image")));
-            this.tsbLoadSolutions.ImageTransparentColor = System.Drawing.Color.Magenta;
-            this.tsbLoadSolutions.Name = "tsbLoadSolutions";
-            this.tsbLoadSolutions.Size = new System.Drawing.Size(205, 36);
-            this.tsbLoadSolutions.Text = "Load solutions";
-            this.tsbLoadSolutions.Click += new System.EventHandler(this.tsbLoadSolutions_Click);
             // 
             // toolStripSeparator1
             // 
@@ -416,7 +407,6 @@ namespace MsCrmTools.SolutionComponentsMover
         #endregion
 
         private System.Windows.Forms.ToolStrip tsMain;
-        private System.Windows.Forms.ToolStripButton tsbLoadSolutions;
         private System.Windows.Forms.ToolStripButton tsbCloseThisTab;
         private System.Windows.Forms.ToolStripSeparator toolStripSeparator2;
         private System.Windows.Forms.ToolStripSeparator toolStripSeparator1;

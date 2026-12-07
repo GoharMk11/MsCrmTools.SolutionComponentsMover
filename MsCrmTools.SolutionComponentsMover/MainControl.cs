@@ -131,7 +131,7 @@ namespace MsCrmTools.SolutionComponentsMover
             ExecuteBatch();
         }
 
-        private void tsbLoadSolutions_Click(object sender, EventArgs e)
+        private void LoadSolutions_Click(object sender, EventArgs e)
         {
             ExecuteMethod(LoadSolutions);
         }

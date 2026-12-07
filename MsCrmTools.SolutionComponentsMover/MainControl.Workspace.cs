@@ -48,6 +48,7 @@ namespace MsCrmTools.SolutionComponentsMover
             Controls.Remove(tsMain); Controls.Add(workspace); Controls.Add(tsMain);
             foreach (ToolStripItem item in tsMain.Items) if (item is ToolStripSeparator) item.Visible = false;
             toolStripLabel1.Visible = false; tsbCloseThisTab.Visible = false;
+            workspace.LoadSolutions.Click += LoadSolutions_Click;
             workspace.PasteRequested += (s, e) => OpenInputDialog(false);
             workspace.ImportRequested += (s, e) => OpenInputDialog(true);
             workspace.BrowseRequested += (s, e) => OpenManualSources();
@@ -88,6 +89,7 @@ namespace MsCrmTools.SolutionComponentsMover
                 exportRunReport.Visible = workspace.Tabs.SelectedTab == workspace.ResultsPage;
                 exportRunReport.Enabled = lastRunReport != null && !batchBusy;
             }
+            tsMain.Visible = tsMain.Items.Cast<ToolStripItem>().Any(item => item.Available);
         }
 
         private void OpenCreateRelease()

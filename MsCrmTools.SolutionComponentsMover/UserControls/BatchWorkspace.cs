@@ -20,7 +20,8 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
         internal Label ValidationStatus { get; } = new Label { AutoSize = true, Text = "No sources selected.", Padding = new Padding(0, 8, 0, 4) };
         internal ListView Sources { get; } = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false };
         internal ComboBox Target { get; } = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDown, AutoCompleteMode = AutoCompleteMode.SuggestAppend, AutoCompleteSource = AutoCompleteSource.ListItems };
-        internal Button CreateRelease { get; } = new Button { Text = "Create Release Solution…", Dock = DockStyle.Right, AutoSize = true };
+        internal Button LoadSolutions { get; } = new Button { Text = "Load solutions", AutoSize = true };
+        internal Button CreateRelease { get; } = new Button { Text = "Create target solution…", AutoSize = true };
         internal Panel AdvancedPanel { get; } = new Panel { Dock = DockStyle.Fill, Height = 36, Visible = false };
         internal CheckBox AdvancedToggle { get; } = new CheckBox { AutoSize = true, Text = "Advanced settings", Padding = new Padding(0, 6, 0, 6) };
         internal Panel PreviewHost { get; } = new Panel { Dock = DockStyle.Fill };
@@ -51,6 +52,7 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
             setup.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             for (var i = 2; i < 7; i++) setup.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var sourceActions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+            sourceActions.Controls.Add(LoadSolutions);
             AddButton(sourceActions, "Paste sources...", () => PasteRequested?.Invoke(this, EventArgs.Empty));
             AddButton(sourceActions, "Import CSV/TXT...", () => ImportRequested?.Invoke(this, EventArgs.Empty));
             AddButton(sourceActions, "Add manually...", () => BrowseRequested?.Invoke(this, EventArgs.Empty));
@@ -58,12 +60,16 @@ namespace MsCrmTools.SolutionComponentsMover.UserControls
             Sources.Columns.Add("Source solution", 350); Sources.Columns.Add("Unique name", 350);
             var sourceGroup = new GroupBox { Text = "Selected sources", Dock = DockStyle.Fill, Padding = new Padding(8), MinimumSize = new Size(0, 140) };
             sourceGroup.Controls.Add(Sources);
-            var targetGroup = new GroupBox { Text = "Target release solution (unmanaged)", Dock = DockStyle.Fill, Height = 72, Padding = new Padding(8, 22, 8, 8) };
-            var targetActions = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
+            var targetGroup = new GroupBox { Text = "Target release solution (unmanaged)", Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 22, 8, 8) };
+            var targetActions = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 2 };
             targetActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             targetActions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            targetActions.Controls.Add(Target, 0, 0);
-            targetActions.Controls.Add(CreateRelease, 1, 0);
+            var existingTargetLabel = new Label { Text = "Select an existing target solution", AutoSize = true };
+            targetActions.Controls.Add(existingTargetLabel, 0, 0);
+            Target.Dock = DockStyle.None;
+            Target.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            targetActions.Controls.Add(Target, 0, 1);
+            targetActions.Controls.Add(CreateRelease, 1, 1);
             targetGroup.Controls.Add(targetActions);
             bestPractice.Dock = DockStyle.Top; bestPractice.Location = Point.Empty;
             AdvancedPanel.Controls.Add(bestPractice);

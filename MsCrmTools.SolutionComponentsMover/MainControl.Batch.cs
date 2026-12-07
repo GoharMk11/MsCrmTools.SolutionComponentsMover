@@ -102,7 +102,6 @@ namespace MsCrmTools.SolutionComponentsMover
             splitContainer2.Enabled = !busy;
             pnlOptions.Enabled = !busy;
             pnlBatch.Enabled = !busy;
-            tsbLoadSolutions.Enabled = !busy;
             tsbCloseThisTab.Enabled = !busy;
             clearLogsToolStripMenuItem.Enabled = !busy;
             exportLogsToolStripMenuItem.Enabled = !busy;
