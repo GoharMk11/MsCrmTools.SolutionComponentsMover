@@ -29,7 +29,7 @@ namespace MsCrmTools.SolutionComponentsMover.AppCode
             {
                 EntityName = "solution",
                 ColumnSet = new ColumnSet(new[]{
-                                            "publisherid", "installedon", "version",
+                                            "publisherid", "installedon", "createdon", "version",
                                             "uniquename", "friendlyname", "description",
                                             "ismanaged"
                                         }),
